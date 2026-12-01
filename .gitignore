@@ -1,13 +1,18 @@
+# Generated packages and local dependencies
 *.apk
+*.apk.tmp
 *.aab
 *.jks
 *.keystore
 *.p12
-*.bytes
-*.log
-*.zip
-/build/
-/assets/
-/signing/
+__pycache__/
+*.pyc
 /toolchain/
+/signing/
 /local.properties
+# Keep the four required runtime templates, ignore generated build output.
+/build/*
+!/build/static_assets/
+/assets/developer_source.zip
+
+/build/static_assets/.*

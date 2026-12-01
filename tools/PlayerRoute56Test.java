@@ -1,0 +1,27 @@
+package com.yuuki.egskip;
+import java.io.*;import java.util.*;
+public class PlayerRoute56Test {
+ static void ok(boolean b,String m){if(!b)throw new AssertionError(m);}
+ static MinePlanner.MapData cloneMap(MinePlanner.MapData m){return MinePlanner.parse(MineReplay.snapshot(m));}
+ public static void main(String[] args)throws Exception{
+  MineReplay db=MineReplay.read(new File(args[0]));ok(db.steps.size()==141,"read real 141 actions");int picks=0,free=0;for(MineReplay.Step s:db.steps){if(s.tool==1026)picks++;if(s.tool==0)free++;}ok(picks==131&&free==10,"real recorded tools evidence");
+  MineReplay.Step last=db.steps.get(db.steps.size()-1);MinePlanner.MapData current=cloneMap(last.before);MinePlanner.Cell justDug=MineReplay.target(current,last.rel);justDug.ground=0;justDug.res=0;current.depth=185906;current.snap=112;current.nonce="2000000000:1";for(MinePlanner.Cell c:current.cells)if(Math.abs(c.id-justDug.id)==6||Math.abs(c.id-justDug.id)==1)c.unlocked=1;
+  System.out.println("old matcher at reconstructed 185906: "+db.choose(current).note);db.reset();MinePlanner.Plan p=MineRoute56.choose(db,current,current);ok(p.index>=0&&p.tool==1026,"new hundred-relative route resumes player map: "+p.note);ok((p.id-1)/6>=185906&&p.tool!=1029,"moves down with picks, doesn't invent missing bombs");System.out.println("player screenshot state -> "+p.note+"; target="+p.id+" tool="+p.tool);
+  MinePlanner.MapData start=null;for(MineReplay.Step step:db.steps)if(step.before.depth==185900)start=cloneMap(step.before);ok(start!=null,"real next-boundary snapshot exists");for(MinePlanner.Cell c:start.cells)if((c.id-1)/6==185899)c.res=0;start.nonce="2000000001:1";ok(db.choose(start).alert,"old matcher misses state after hundred reward cleanup");db.reset();MinePlanner.Plan beginning=MineRoute56.choose(db,start,start);ok(beginning.index>=0&&beginning.tool==1026,"same start-row template recovers cleared-reward boundary: "+beginning.note);
+  // The same observed map translates from the 185800 segment to 185900;
+  // unlock progress and local list indices are not a template fingerprint.
+  MinePlanner.MapData altered=cloneMap(current);for(MinePlanner.Cell c:altered.cells)if(c.ground>0)c.unlocked=c.id==p.id?1:0;altered.nonce="2000000000:2";ok(!MineRoute56.choose(db,altered,altered).alert,"unlock differences don't break identity");
+  MinePlanner.MapData other=cloneMap(current);for(MinePlanner.Cell c:other.cells)if(c.ground>0){c.res=777777;break;}ok(MineRoute56.choose(db,other,other).alert,"different intact resources reject route");
+  // Same prefix, conflicting later layout: with distinguishing cells absent,
+  // preserve ambiguity instead of guessing one map.
+  MineReplay.Step s=db.steps.get(71);MineReplay.Step bomb=new MineReplay.Step();bomb.id="999999:1";bomb.name="炸药";bomb.tool=1029;bomb.before=cloneMap(s.before);bomb.rel=s.rel;MinePlanner.Cell center=MineReplay.target(bomb.before,bomb.rel);center.unlocked=0;center.ground=0;center.res=0;MineReplay.validate(bomb);bomb.tool=1026;try{MineReplay.validate(bomb);throw new AssertionError("pick on locked tile");}catch(IllegalArgumentException expected){}
+  int verified=0,paused=0;for(MineReplay.Step captured:db.steps)if(db.groups.get(captured.group).enabled){db.reset();MinePlanner.Plan at=MineRoute56.choose(db,captured.before,captured.before);if(at.index>=0)verified++;else {paused++;ok(at.alert&&at.note.contains("金蛋")&&MinePlanner.goldStop75(captured.before,Collections.<Integer,Integer>emptyMap())!=null,"only gold-containing original states intentionally pause in version75");}}System.out.println("Actual enabled pre-states: executable="+verified+", paused="+paused);ok(verified==62&&paused==8,"62 original states execute; 8 real gold-containing states now intentionally stop");
+  MinePlanner.MapData moving=cloneMap(current);moving.snap-=10;ok(!MineRoute56.choose(db,moving,moving).alert,"tool/scroll coordinate transition waits without unknown-map vibration");
+  MineReplay ranges=MineReplay.decode(db.encode());MineReplay.Step taught=null;for(MineReplay.Step item:ranges.steps)if(item.before.depth>=185800&&item.before.depth<185805&&item.tool==1026){taught=item;break;}ok(taught!=null,"range fallback test has real boundary");taught.tool=1029;ranges.revision++;MinePlanner.MapData low=cloneMap(taught.before);low.allowTools=false;low.fallbackPicks=true;MinePlanner.Plan fallback=MineRoute56.choose(ranges,low,low);ok(!fallback.alert&&fallback.tool==1026,"disabled recorded range falls forward to recorded pick waypoint with safe pick path");
+  low.picks=0;ok(MineRoute56.choose(ranges,low,low).alert,"no picks pauses rather than spending other tools");low.picks=30;ok(!MineRoute56.choose(ranges,low,low).alert,"restored picks resume planning");
+  // Hundred reward row is collected before beginning the next template.
+  MinePlanner.MapData bonus=cloneMap(current);MinePlanner.Cell b=bonus.cells.get(0);b.id=185899*6+1;b.index=630;bonus.depth=185900;bonus.snap=106;b.ground=0;b.res=103;b.unlocked=1;MinePlanner.Plan reward=MineRoute56.choose(db,bonus,bonus);ok(reward.tool==0&&reward.id==b.id,"hundred reward stones collected first");
+  db.issued(current);current.nonce="2000000000:9";ok(MineRoute56.choose(db,current,current).alert,"no-progress continues to pause");db.reset();
+  System.out.println("PlayerRoute56: actual 141-step fixture, 185800->185900 translation, old mismatch reproduction, unlock tolerance, safe pick gap filling, changed resource rejection, locked-range restoration, reward-first, no-progress protection passed");
+ }
+}

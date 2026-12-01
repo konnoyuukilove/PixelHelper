@@ -17,7 +17,7 @@ public final class MinePlanner {
  static boolean avoided(int k,java.util.Map<Integer,Integer> p){return k==POTION&&priority(k,p)==0;}
  public static class Cell { public int index,id,ground,res,unlocked; public int row(){return (id-1)/6;} public int col(){return (id-1)%6;} }
  public static class MapData { public String nonce; public int depth,snap,base,picks,lineTools,areaTools; public int goldPriority58=5; public boolean fastDescent=false,allowTools=true,fallbackPicks=false; public List<Cell> cells=new ArrayList<Cell>(); }
- public static class Plan { public int index=-1,id,tool; public String note; public boolean alert; public String alertKey=""; Plan(String n){note=n;} public String encode(String nonce){return nonce+"\n"+index+"\n"+id+"\n"+tool+"\n";} }
+ public static class Plan { public int index=-1,id,tool; public String note; public boolean alert; public String alertKey="",replayKey107=""; Plan(String n){note=n;} public String encode(String nonce){return nonce+"\n"+index+"\n"+id+"\n"+tool+"\n";} }
  public static MapData parse(String text){
   String[] ls=text.trim().split("\\n");if(ls.length<4||!ls[ls.length-1].trim().equals("END46"))throw new IllegalArgumentException("矿图未就绪");
   MapData m=new MapData();m.nonce=ls[0].trim();if(!m.nonce.matches("[0-9:-]{1,100}"))throw new IllegalArgumentException("矿图标记无效");

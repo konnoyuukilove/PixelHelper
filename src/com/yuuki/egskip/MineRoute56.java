@@ -10,7 +10,7 @@ final class MineRoute56 {
  static List<Route> routes(MineReplay db){Cache cached=caches.get(db);if(cached!=null&&cached.revision==db.revision&&cached.count==db.steps.size())return cached.routes;LinkedHashMap<String,Route> all=new LinkedHashMap<String,Route>();for(MineReplay.Step s:db.steps){MineReplay.Group g=db.groups.get(s.group);if(!db.acceptsGroup(s.group)||!s.enabled||g!=null&&!g.enabled||!geometry(s.before))continue;MinePlanner.Cell target=MineReplay.target(s.before,s.rel);if(target==null)continue;int source=block(row(target));String key=s.group+":"+source;Route r=all.get(key);if(r==null){r=new Route();r.group=s.group;r.source=source;all.put(key,r);}r.steps.add(s);}
   // Only intact observed tiles form the template: dug holes and unlock flags
   // describe progress and must never become the map's permanent identity.
-  for(MineReplay.Step s:db.steps)if(geometry(s.before))for(MinePlanner.Cell c:s.before.cells)if(row(c)%100!=99&&c.ground>0){Route r=all.get(s.group+":"+block(row(c)));if(r==null)continue;int p=pos(c);Tile old=r.tiles.get(p);if(old==null||c.ground>old.ground)r.tiles.put(p,new Tile(c));}
+  for(MineReplay.Step s:db.steps)if(geometry(s.before))for(MinePlanner.Cell c:s.before.cells)if(row(c)%100!=99&&(c.ground>0||c.res>0)){Route r=all.get(s.group+":"+block(row(c)));if(r==null)continue;int p=pos(c);Tile old=r.tiles.get(p);if(old==null||c.ground>old.ground)r.tiles.put(p,new Tile(c));}
   for(Route r:all.values())Collections.sort(r.steps,new Comparator<MineReplay.Step>(){public int compare(MineReplay.Step a,MineReplay.Step b){long x=Long.parseLong(a.before.nonce.split(":")[0]),y=Long.parseLong(b.before.nonce.split(":")[0]);if(x!=y)return Long.compare(x,y);String[] u=a.id.split(":"),v=b.id.split(":");return Long.compare(Long.parseLong(u[u.length-1]),Long.parseLong(v[v.length-1]));}});Cache save=new Cache();save.revision=db.revision;save.count=db.steps.size();save.routes=new ArrayList<Route>(all.values());caches.put(db,save);return save.routes;
  }
  static MinePlanner.Cell cellAt(Map<Integer,MinePlanner.Cell> map,int start,int position){return map.get((start+position/6)*6+position%6+1);}
@@ -25,10 +25,10 @@ final class MineRoute56 {
  static MinePlanner.Plan chooseRecorded70(MineReplay db,MinePlanner.MapData m,MinePlanner.MapData world,MinePlanner.MapData original){return chooseInternal70(db,m,world,original,true);}
  static MinePlanner.Plan chooseInternal70(MineReplay db,MinePlanner.MapData m,MinePlanner.MapData world,MinePlanner.MapData original,boolean strict){
   MinePlanner.Plan gold75=MinePlanner.goldStop75(m,Collections.<Integer,Integer>emptyMap());if(gold75!=null)return gold75;
-  if(!geometry(m)){if(routes(db).isEmpty())return db.choose(m);return new MinePlanner.Plan("道具结算/矿图滚动中，等待坐标稳定");}String shape=MineReplay.shape(m,true);if(!db.sentNonce.isEmpty()){if(db.sentNonce.equals(m.nonce))return new MinePlanner.Plan("复刻等待上一笔回包");if(db.sentState.equals(shape)){if(strict&&System.currentTimeMillis()-db.sentAt70<2500)return new MinePlanner.Plan("回包已确认，等待矿图更新；不重复消耗");db.clearSent70();return pause("回包后矿格未变化，复刻已暂停；请检查日志后重连");}db.clearSent70();}
+  if(!geometry(m)){if(routes(db).isEmpty())return db.choose(m);return new MinePlanner.Plan("道具结算/矿图滚动中，等待坐标稳定");}String shape=MineReplay.shape(m,true);if(!db.sentNonce.isEmpty()){if(db.sentNonce.equals(m.nonce))return new MinePlanner.Plan("复刻等待上一笔回包");if(db.sentState.equals(shape)&&db.sentStart107==block(m.depth)&&!db.consumed107(m)){return new MinePlanner.Plan("回包已确认，等待矿图更新；更新后自动继续，不重复消耗");}db.clearSent70();}
   MinePlanner.Plan boundary=previousBoundaryReward77(db,m);
   if(boundary!=null)return boundary;
-  if(strict)return recorded70(db,m,world);
+  if(strict)return recorded70(db,m,world,original);
   int start=block(m.depth);Map<Integer,MinePlanner.Cell> all=new HashMap<Integer,MinePlanner.Cell>();for(MinePlanner.Cell c:world.cells)all.put(c.id,c);for(MinePlanner.Cell c:m.cells)all.put(c.id,c);
   // Every hundredth row's four magic stones are independent of the random map.
   for(MinePlanner.Cell c:m.cells)if(row(c)%100==99&&c.unlocked==1&&c.ground==0&&c.res>=102&&c.res<=104)return plan(c,0,"百层奖励：先收完魔石");
@@ -75,7 +75,7 @@ final class MineRoute56 {
    MinePlanner.Cell old=MineReplay.target(step.before,step.rel);
    if(old==null||row(old)%100!=99||old.res<102||old.res>104||step.tool!=0&&step.tool!=1026)continue;
    int shift=(rewardRow-row(old))*6;MinePlanner.Cell cell=live.get(old.id+shift);
-   if(cell==null||cell.res<102||cell.res>104||cell.ground!=old.ground)continue;
+   if(cell==null||cell.res<102||cell.res>104||cell.ground!=old.ground||db.done107(m,step,cell))continue;
    int overlap=0;boolean matches=true;
    for(MinePlanner.Cell before:step.before.cells){if(row(before)!=row(old))continue;MinePlanner.Cell now=live.get(before.id+shift);if(now==null)continue;overlap++;if(!sameTile74(now,before)){matches=false;break;}}
    if(!matches||overlap<4)continue;
@@ -85,7 +85,7 @@ final class MineRoute56 {
   if(chosen==null)return null;
   if(target.unlocked!=1)return new MinePlanner.Plan("录制的百层奖励尚未解锁，等待矿图更新");
   if(chosen.tool==1026&&m.picks<=0)return pause("百层奖励尚未挖完，镐子不足，等待恢复");
-  return plan(target,chosen.tool,"先完成当前路线的百层奖励，再识别下一张随机地图");
+  return db.remember107(m,chosen,target,plan(target,chosen.tool,"先完成当前路线的百层奖励，再识别下一张随机地图"));
  }
  static boolean sameTile74(MinePlanner.Cell a,MinePlanner.Cell b){
   // Catching a pet is a separate manual interaction, at any map row. Its
@@ -99,24 +99,53 @@ final class MineRoute56 {
   if(row(a)%100!=99||row(b)%100!=99)return false;
   return a.res>=102&&a.res<=104&&b.res>=102&&b.res<=104||a.res>=9001&&a.res<=9003&&b.res>=9001&&b.res<=9003;
  }
- static MinePlanner.Plan recorded70(MineReplay db,MinePlanner.MapData m,MinePlanner.MapData world){
+ // A recorded intact/valuable tile may be completed already. Only an earlier
+ // observation of that same absolute grid can certify what was removed.
+ static boolean completed105(MinePlanner.Cell live,MinePlanner.Cell before,MinePlanner.Cell origin){
+  if(origin==null||origin.res!=before.res||origin.ground<before.ground||origin.ground>2)return false;
+  if(live.ground<0||live.ground>=before.ground&&!(before.ground==0&&before.res>0))return false;
+  if(live.ground==0&&live.res==0)return before.ground>0||before.res>0;
+  return live.ground>0&&live.ground<before.ground&&live.res==before.res;
+ }
+ static MinePlanner.Plan recorded70(MineReplay db,MinePlanner.MapData m,MinePlanner.MapData world,MinePlanner.MapData original){
   Map<Integer,MinePlanner.Cell> live=new HashMap<Integer,MinePlanner.Cell>(),all=new HashMap<Integer,MinePlanner.Cell>();for(MinePlanner.Cell c:world.cells)all.put(c.id,c);for(MinePlanner.Cell c:m.cells){live.put(c.id,c);all.put(c.id,c);}
-  MineReplay.Step selected=null;MinePlanner.Cell target=null;int ordinal=0,total=0,coverage=0;boolean exactSource=false;
+  Map<Integer,MinePlanner.Cell> identity105=new HashMap<Integer,MinePlanner.Cell>();for(MinePlanner.Cell c:original.cells)identity105.put(c.id,c);
+  MineReplay.Step selected=null;MinePlanner.Cell target=null;int ordinal=0,total=0,coverage=0;boolean exactSource=false,selectedRecovery104=false,recoveryConflict104=false;
   Map<String,Integer> lengths=new HashMap<String,Integer>();for(MineReplay.Step s:db.steps)if(s.enabled){String k=s.group+":"+block(s.before.depth);Integer n=lengths.get(k);lengths.put(k,n==null?1:n+1);}
   if(db.playStart70!=block(m.depth)){db.playGroup70="";db.playSource70=-1;}
   for(MineReplay.Step s:db.steps){
    if(!db.playGroup70.isEmpty()&&(!db.playGroup70.equals(s.group)||db.playSource70!=block(s.before.depth)))continue;
    MineReplay.Group g=db.groups.get(s.group);if(!db.acceptsGroup(s.group)||!s.enabled||g!=null&&!g.enabled||!geometry(s.before))continue;
-   int delta=block(m.depth)-block(s.before.depth);if(m.depth!=s.before.depth+delta)continue;
-   int overlap=0,intact=0;boolean mismatch=false;
-   for(MinePlanner.Cell old:s.before.cells){if(block(row(old))!=block(s.before.depth)&&row(old)%100!=99)continue;MinePlanner.Cell c=live.get(old.id+delta*6);if(c==null)continue;overlap++;if(!sameTile74(c,old)){mismatch=true;break;}if(c.ground>0)intact++;}
+   int delta=block(m.depth)-block(s.before.depth),depthGap104=m.depth-s.before.depth-delta;
+   if(depthGap104<0||depthGap104>6)continue;
+   int overlap=0,intact=0,emptyProgress104=0,resources104=0;boolean mismatch=false;
+   for(MinePlanner.Cell old:s.before.cells){if(block(row(old))!=block(s.before.depth)&&row(old)%100!=99)continue;MinePlanner.Cell c=live.get(old.id+delta*6);if(c==null)continue;overlap++;
+    if(!sameTile74(c,old)){
+     // Do not treat already-collected resources as another random map.
+     // The earlier segment snapshot must certify each changed grid identity.
+     if(completed105(c,old,identity105.get(c.id)))emptyProgress104++;
+     else {mismatch=true;break;}
+    }
+    if(c.ground>0)intact++;if(c.res>0&&c.res==old.res)resources104++;
+   }
+   boolean recovered104=depthGap104!=0||emptyProgress104!=0;
    if(mismatch||overlap<24||intact<6)continue;
-   MinePlanner.Cell old=MineReplay.target(s.before,s.rel),c=live.get(old.id+delta*6);if(c==null||!sameTile74(c,old))continue;if(old.res>=9001&&old.res<=9003&&c.res==0&&c.ground==0)continue;
+   // Reconnection recovery requires a large, resource-bearing fingerprint.
+   if(recovered104&&(overlap-emptyProgress104<72||intact<12||resources104<3))continue;
+   MinePlanner.Cell old=MineReplay.target(s.before,s.rel),c=live.get(old.id+delta*6);if(c==null||!sameTile74(c,old)||db.done107(m,s,c))continue;if(old.res>=9001&&old.res<=9003&&c.res==0&&c.ground==0)continue;
    // Prefer this exact segment when available; otherwise keep the fuller
    // demonstrated segment rather than replacing it with a partial later take.
-   boolean sameSource=delta==0;int length=lengths.get(s.group+":"+block(s.before.depth));if(selected!=null&&(exactSource&&!sameSource||exactSource==sameSource&&length<coverage))continue;
-   selected=s;target=c;exactSource=sameSource;coverage=length;
+   boolean sameSource=delta==0;int length=lengths.get(s.group+":"+block(s.before.depth));
+   if(selected!=null){
+    if(!selectedRecovery104&&recovered104)continue;
+    if(selectedRecovery104&&recovered104&&(target.id!=c.id||selected.tool!=s.tool)){recoveryConflict104=true;continue;}
+    if(selectedRecovery104==recovered104&&(exactSource&&!sameSource||exactSource==sameSource&&length<coverage))continue;
+   }
+   if(!recovered104)recoveryConflict104=false;
+   selected=s;target=c;exactSource=sameSource;coverage=length;selectedRecovery104=recovered104;
   }
+  if(selectedRecovery104&&recoveryConflict104)return pause("多个录制步骤对当前进度存在歧义，等待明确矿图；不猜测消耗道具");
+  if(selected==null){MinePlanner.Plan resumed106=resume106(db,m,world,original);if(resumed106!=null)return resumed106;}
   if(selected==null&&m.fallbackPicks&&(!m.allowTools||m.lineTools<=0||m.areaTools<=0)){
    MinePlanner.Plan fallback=chooseInternal70(db,m,world,world,false);fallback.note="道具不可用，镐替代模式："+fallback.note;return fallback;
   }
@@ -139,7 +168,7 @@ final class MineRoute56 {
    if(target.unlocked!=1)return new MinePlanner.Plan("录制落点尚未解锁，等待游戏更新；不另选路线");
    if(tool==1026&&m.picks<=0)return pause("镐子不足，等待自然恢复；保持开启会自动继续，不自动购买");
   }
-  return plan(target,tool,"按记录复刻："+title+" · "+ordinal+"/"+total+" · "+MineReplay.toolName(tool));
+  return db.remember107(m,selected,target,plan(target,tool,"按记录复刻："+title+" · "+ordinal+"/"+total+" · "+MineReplay.toolName(tool)+(selectedRecovery104?" · 已对齐挖掘进度":"")));
  }
  static MinePlanner.Plan guardRange58(MinePlanner.MapData m,Map<Integer,MinePlanner.Cell> all,MinePlanner.Cell center,int tool){
   MinePlanner.Plan gold75=MinePlanner.goldStop75(m,Collections.<Integer,Integer>emptyMap());if(gold75!=null)return gold75;
@@ -152,6 +181,68 @@ final class MineRoute56 {
    MinePlanner.Cell first=path(m,all,c);if(first!=null&&m.picks>0)return plan(first,1026,"用镐接近范围内"+(c.res==9003?"金蛋":"百层魔石")+"："+location);
    return pause((c.res==9003?"金蛋":"百层魔石")+"在"+MineReplay.toolName(tool)+"范围内："+location+"；当前无法自动接近，请手动处理或关闭范围道具改用镐");
   }return null;
+ }
+ // Reconcile recorded actions against the full immutable template when no
+ // single recorded pre-state matches the player's current mixed progress.
+ static boolean template106(MinePlanner.Cell c,Tile t){
+  if(c==null||c.ground==0&&c.res==0)return true;
+  boolean pet=c.res>=9001&&c.res<=9003&&t.res>=9001&&t.res<=9003;
+  return c.ground<=t.ground&&(c.res==t.res||pet);
+ }
+ static MinePlanner.Plan resume106(MineReplay db,MinePlanner.MapData m,MinePlanner.MapData world,MinePlanner.MapData original){
+  int start=block(m.depth);Map<Integer,MinePlanner.Cell> all=new HashMap<Integer,MinePlanner.Cell>();
+  for(MinePlanner.Cell c:world.cells)all.put(c.id,c);for(MinePlanner.Cell c:m.cells)all.put(c.id,c);
+  Map<Integer,MinePlanner.Cell> proof=new HashMap<Integer,MinePlanner.Cell>();for(MinePlanner.Cell c:original.cells)proof.put(c.id,c);
+  Route selected=null;MinePlanner.Plan result=null;boolean resultTrusted107=false;
+  for(Route r:routes(db)){
+   if(!db.playGroup70.isEmpty()&&(!db.playGroup70.equals(r.group)||db.playSource70!=r.source))continue;
+   int matches=0,resources=0;boolean wrong=false;
+   for(Map.Entry<Integer,Tile> e:r.tiles.entrySet()){
+    Tile t=e.getValue();MinePlanner.Cell old=cellAt(proof,start,e.getKey());
+    if(!template106(old,t)){wrong=true;break;}
+    MinePlanner.Cell c=cellAt(all,start,e.getKey());if(c==null||c.ground==0&&c.res==0)continue;
+    if(!template106(c,t)){wrong=true;break;}
+    if(c.ground>0){matches++;if(c.res>0)resources++;}
+   }
+   // This recovery needs a segment-sized fingerprint, not just a shared row.
+   boolean trusted107=db.verified107.contains(start+"|"+r.group+"|"+r.source);
+   if(wrong||!trusted107&&(matches<24||resources<3))continue;
+   MinePlanner.Plan p=resumePlan106(db,r,m,all,start);if(p==null)continue;
+   if(result!=null&&resultTrusted107&&!trusted107)continue;
+   if(result!=null&&trusted107&&!resultTrusted107){selected=null;result=null;}
+   if(result!=null&&(result.id!=p.id||result.tool!=p.tool||result.alert!=p.alert))return pause("多个完整录制地图对下一动作有歧义，等待明确矿图；不猜测道具");
+   if(selected==null||r.tiles.size()>selected.tiles.size()){selected=r;result=p;resultTrusted107=trusted107;}
+  }
+  if(result!=null&&result.index>=0){db.playGroup70=selected.group;db.playSource70=selected.source;db.playStart70=start;}
+  return result;
+ }
+ static MinePlanner.Plan resumePlan106(MineReplay db,Route route,MinePlanner.MapData m,Map<Integer,MinePlanner.Cell> all,int start){
+  String title=db.groups.containsKey(route.group)?db.groups.get(route.group).name:route.group;
+  for(int n=0;n<route.steps.size();n++){
+   MineReplay.Step s=route.steps.get(n);MinePlanner.Cell old=MineReplay.target(s.before,s.rel),c=cellAt(all,start,pos(old));
+   if(c==null||db.done107(m,s,c))continue;
+   MinePlanner.Cell visible=find(m,c.id);if(visible==null)continue;
+   if(old.res>=9001&&old.res<=9003)continue;
+   String note="按记录续接："+title+" · "+(n+1)+"/"+route.steps.size()+" · "+MineReplay.toolName(s.tool);
+   if(s.tool==1028||s.tool==1029){
+    int raw107=db.steps.indexOf(s);MineReplay.Step after107=raw107>=0&&raw107+1<db.steps.size()?db.steps.get(raw107+1):null;
+    if(after107!=null&&!after107.group.equals(s.group))after107=null;
+    int needed=rangeNeeded(s,after107,all,start);
+    if(needed==0)continue;
+    if(needed<0)note+=" · 按原录制执行一次，等待回包确认";
+    if(!m.allowTools)return pause("原录制需要"+MineReplay.toolName(s.tool)+"；开启道具后自动继续");
+    if(s.tool==1028&&m.lineTools<=0||s.tool==1029&&m.areaTools<=0)return pause("原录制道具库存不足，补充后自动继续");
+    MinePlanner.Plan guard=guardRange58(m,all,visible,s.tool);if(guard!=null)return guard;
+    return db.remember107(m,s,visible,plan(visible,s.tool,note));
+   }
+   if(c.ground==0&&c.res==0)continue;
+   if(c.res!=old.res)return pause("原录制目标资源与当前矿格不同，等待核对");
+   if(c.unlocked!=1)return new MinePlanner.Plan("原录制落点尚未解锁，等待矿图更新；不绕路");
+   if(c.ground==0)return db.remember107(m,s,visible,plan(visible,0,note+" · 免费拾取"));
+   if(m.picks<=0)return pause("镐子不足，等待自然恢复；不自动购买");
+   return db.remember107(m,s,visible,plan(visible,1026,note));
+  }
+  return null;
  }
  static int rangeNeeded(MineReplay.Step s,MineReplay.Step next,Map<Integer,MinePlanner.Cell> now,int start){int changed=0,needed=0;Map<Integer,MinePlanner.Cell> after=new HashMap<Integer,MinePlanner.Cell>();if(next!=null)for(MinePlanner.Cell c:next.before.cells)after.put(c.id,c);MinePlanner.Cell center=MineReplay.target(s.before,s.rel);for(MinePlanner.Cell c:s.before.cells){if(block(row(c))!=block(row(center)))continue;MinePlanner.Cell post=after.get(c.id);if(post==null||c.ground==post.ground&&c.res==post.res)continue;changed++;MinePlanner.Cell cur=cellAt(now,start,pos(c));if(cur==null)return -1;if(cur.ground>post.ground||cur.res!=post.res&&cur.res!=0)needed++;}if(changed>0)return needed>0?1:0;MinePlanner.Cell cur=cellAt(now,start,pos(center));if(cur==null)return -1;if(center.ground>0)return cur.ground>0?1:0;return -1;}
  static MinePlanner.Cell find(MinePlanner.MapData m,int id){for(MinePlanner.Cell c:m.cells)if(c.id==id)return c;return null;}
