@@ -146,6 +146,16 @@ final class MineRoute56 {
   }
   if(selectedRecovery104&&recoveryConflict104)return pause("多个录制步骤对当前进度存在歧义，等待明确矿图；不猜测消耗道具");
   if(selected==null){MinePlanner.Plan resumed106=resume106(db,m,world,original);if(resumed106!=null)return resumed106;}
+  // A provisional route lock is not an ACK-confirmed map identity.
+  // Retry full-template matching without that lock, retaining the receipt ledger.
+  if(selected==null&&!db.playGroup70.isEmpty()&&!db.verified107.contains(block(m.depth)+"|"+db.playGroup70+"|"+db.playSource70)){
+   String oldGroup108=db.playGroup70;int oldSource108=db.playSource70,oldStart108=db.playStart70;
+   db.playGroup70="";db.playSource70=-1;db.playStart70=-1;
+   MinePlanner.Plan recovered108=resume106(db,m,world,original);
+   if(recovered108!=null&&recovered108.index>=0&&!recovered108.alert)return recovered108;
+   db.playGroup70=oldGroup108;db.playSource70=oldSource108;db.playStart70=oldStart108;
+   if(recovered108!=null)return recovered108;
+  }
   if(selected==null&&m.fallbackPicks&&(!m.allowTools||m.lineTools<=0||m.areaTools<=0)){
    MinePlanner.Plan fallback=chooseInternal70(db,m,world,world,false);fallback.note="道具不可用，镐替代模式："+fallback.note;return fallback;
   }
